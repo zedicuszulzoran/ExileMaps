@@ -31,6 +31,7 @@ public class NextMapsSettings
     public float MechanicValue { get; set; } = 2f;
 
     // What a map is worth to the route. The plan takes whatever gives the most per map run.
+    public float RichAreaValue { get; set; } = 2f;
     public float ObjectiveValue { get; set; } = 10f;
     public float AtlasPointValue { get; set; } = 3f;
     public float TowerValue { get; set; } = 1.5f;
@@ -48,6 +49,11 @@ public class NextMapsSettings
 
     // The bar beside the Atlas search box
     public bool ShowGoBar { get; set; } = true;
+
+    // Where the labels for maps off the screen sit: the bottom middle of them, as a part of the screen. Just above the army panel.
+    public bool ShowOffScreenBar { get; set; } = true;
+    public float OffScreenBarX { get; set; } = 0.505f;
+    public float OffScreenBarY { get; set; } = 0.83f;
 }
 
 /// <summary>Plans the order to run maps in. No game access, so it can be tested on its own.</summary>
@@ -241,6 +247,7 @@ public partial class ExileMapsCore
             if (IsObjective(n)) return normal + s.ObjectiveValue;
             if (n.GivesAtlasPoint || n.HasAtlasQuest) return normal + s.AtlasPointValue;
             if (MechanicOn(n) != null) normal += s.MechanicValue;
+            if (Settings.Riches.Show && richNames.ContainsKey(n)) normal += s.RichAreaValue;
             return IsTower(n) ? normal + s.TowerValue : normal;
         }
 
@@ -339,8 +346,8 @@ public partial class ExileMapsCore
         if (rect.Width <= 0 || !IsOnScreen(rect.Center))
         {
             if (!first) return;
-            var arrow = new Waypoint { Name = $"NEXT: {node.Name}", Color = color, PathFromStart = [node, node] };
-            DrawWaypointArrow(arrow, node, (centre, width) => DrawGoButton(centre, width, node));
+            DrawWaypointArrow(new Waypoint { Name = node.Name, Color = color, PathFromStart = [node, node] }, node, arrowOnly: true);
+            offScreen.Insert(0, ($"NEXT: {node.Name}{(WhyNext(node) is { } reason ? $" - {reason}" : "")}", color, node));
             return;
         }
 

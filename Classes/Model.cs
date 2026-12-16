@@ -582,6 +582,7 @@ public class Profile
     public ExpeditionSettings Expeditions { get; set; } = new();
     public ContentDisplaySettings ContentDisplay { get; set; } = new();
     public NextMapsSettings NextMaps { get; set; } = new();
+    public RichesSettings Riches { get; set; } = new();
 }
 
 public class WeightExport

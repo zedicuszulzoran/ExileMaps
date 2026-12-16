@@ -623,8 +623,7 @@ public partial class ExileMapsCore
         UpdateWaypointPaths();
     }
 
-    // beside: called with the label's centre and width, to put something next to it
-    private void DrawWaypointArrow(Waypoint waypoint, Node node, Action<Vector2, float> beside = null) {
+    private void DrawWaypointArrow(Waypoint waypoint, Node node, bool arrowOnly = false) {
         if (!Settings.Waypoints.ShowWaypointArrows || node?.MapNode?.Element == null)
             return;
 
@@ -647,6 +646,7 @@ public partial class ExileMapsCore
 
         Color color = Color.FromArgb(255, waypoint.Color);
         DrawRotatedImage(arrowId, arrowPosition, arrowSize, phi, color);
+        if (arrowOnly) return;
          Vector2 textPosition = arrowPosition + new Vector2(arrowSize.X / 2, arrowSize.Y / 2);
         textPosition = Vector2.Lerp(textPosition, screenCenter, 0.10f);
         if (Settings.Waypoints.InverWaypointArrowsColors)
@@ -659,10 +659,6 @@ public partial class ExileMapsCore
             using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints))
             DrawCenteredTextWithBackground($"{waypoint.Name} ({waypoint.StepCount:0})", textPosition, color, OverlayBg, true, 10, 4);
         }
-        if (beside == null) return;
-        float labelWidth;
-        using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints)) labelWidth = Graphics.MeasureText($"{waypoint.Name} ({waypoint.StepCount:0})").X;
-        beside(textPosition, labelWidth);
     }
 
     private bool buildModeActive = false;

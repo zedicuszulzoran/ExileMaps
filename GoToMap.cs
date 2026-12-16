@@ -1,6 +1,7 @@
 using RectangleF = ExileCore2.Shared.RectangleF;
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using System.Numerics;
 using System.Windows.Forms;
@@ -215,6 +216,7 @@ public partial class ExileMapsCore
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip((WhyNext(next) ?? "Best map to run next") + ". Moves the Atlas there.");
             }
             ImGui.SameLine();
+            DrawRichButton();
             ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13f);
             bool enter = ImGui.InputTextWithHint("##go", "Type a map or mechanic", ref goText, 64, ImGuiInputTextFlags.EnterReturnsTrue);
             if (!string.IsNullOrWhiteSpace(goText)) DrawGoMatches(enter);
@@ -239,17 +241,28 @@ public partial class ExileMapsCore
         GoTo(chosen);
     }
 
-    /// <summary>A small GO button beside the NEXT label while the map is off the screen.</summary>
-    private void DrawGoButton(Vector2 labelCentre, float labelWidth, Node node)
+    // Filled while drawing, best first, for maps that are off the screen
+    private readonly List<(string Text, Color Color, Node Node)> offScreen = [];
+
+    /// <summary>Labels with a GO button for maps off the screen, all in one place above the army panel. Their arrows show the direction.</summary>
+    private void DrawOffScreenBar()
     {
-        if (Going) return;
+        var s = Settings.NextMaps;
+        if (!s.ShowOffScreenBar || offScreen.Count == 0) return;
         using var _ = TextSizing.TextSize.Window(Settings.Graphics.TextSizes.NextMapsRoute);
-        ImGui.SetNextWindowPos(labelCentre + new Vector2(labelWidth / 2f + 14f, 0f), ImGuiCond.Always, new Vector2(0f, 0.5f));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        if (ImGui.Begin("##exilemaps_go_next", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
-            | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.AlwaysAutoResize) && ImGui.Button("GO")) GoTo(node);
+        var screen = GameController.Window.GetWindowRectangleTimeCache;
+        ImGui.SetNextWindowPos(new Vector2(screen.Width * s.OffScreenBarX, screen.Height * s.OffScreenBarY), ImGuiCond.Always, new Vector2(0.5f, 1f));
+        ImGui.SetNextWindowBgAlpha(0.85f);
+        if (ImGui.Begin("##exilemaps_offscreen", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.AlwaysAutoResize))
+            for (int i = 0; i < offScreen.Count; i++)
+            {
+                var (text, color, node) = offScreen[i];
+                if (!Going) { if (ImGui.Button($"GO##off{i}")) GoTo(node); ImGui.SameLine(); }
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(new Vector4(color.R / 255f, color.G / 255f, color.B / 255f, 1f), text);
+            }
         ImGui.End();
-        ImGui.PopStyleVar();
     }
 
     private void HighlightGoTarget()

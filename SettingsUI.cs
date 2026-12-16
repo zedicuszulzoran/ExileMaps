@@ -262,6 +262,7 @@ public partial class ExileMapsCore
             Size("Hideout rewards", g.TextSizes.HideoutRewards);
             Size("Next maps route", g.TextSizes.NextMapsRoute);
             Size("Go to map bar", g.TextSizes.GoBar);
+            Size("Rich areas", g.TextSizes.RichAreas);
             Size("Waypoints", g.TextSizes.Waypoints);
             Size("Tour numbers", g.TextSizes.TourNumbers);
             Size("Expedition panels", g.TextSizes.ExpeditionPanels);
@@ -1043,6 +1044,53 @@ public partial class ExileMapsCore
             d |= Controls.SliderFloat("Route Line Width", () => r.LineWidth, v => r.LineWidth = v, 1f, 24f);
             d |= Controls.SliderFloat("Route Circle Size", () => r.CircleSize, v => r.CircleSize = v, 0.5f, 3f);
             d |= Check("Colour maps I can run now blue", () => r.BlueReachable, v => r.BlueReachable = v);
+        }
+
+        var rich = Settings.Riches;
+        if (Controls.Category("Rich areas"))
+        {
+            d |= Check("Show the richest areas of the Atlas", () => rich.Show, v => rich.Show = v);
+            Controls.Tip("Adds up everything worth having on maps close together, then prefers areas close to you. The mechanic you tick in EndgameHelper counts for more.");
+            d |= Check("Show the way to the best one", () => rich.ShowPath, v => rich.ShowPath = v);
+            d |= Check("Show the GO TO RICHEST button", () => rich.ShowGoButton, v => rich.ShowGoButton = v);
+            d |= Controls.SliderInt("Areas to show", () => rich.Areas, v => rich.Areas = v, 1, 8);
+            d |= Controls.SliderInt("Size of an area (maps apart)", () => rich.Reach, v => rich.Reach = v, 0, 8);
+            d |= Controls.SliderFloat("Prefer close areas", () => rich.PreferNear, v => rich.PreferNear = v, 0f, 3f);
+            d |= Controls.SliderFloat("Extra for the mechanic I ticked", () => rich.ChosenMechanicBonus, v => rich.ChosenMechanicBonus = v, 1f, 10f);
+            d |= Controls.SliderFloat("Extra on the normal route", () => r.RichAreaValue, v => r.RichAreaValue = v, 0f, 20f);
+            d |= Controls.SliderFloat("Rich Circle Size", () => rich.CircleSize, v => rich.CircleSize = v, 0.5f, 3f);
+            d |= Controls.SliderFloat("Rich Line Width", () => rich.LineWidth, v => rich.LineWidth = v, 1f, 24f);
+            d |= Controls.Color("Rich area colour", () => rich.AreaColor, v => rich.AreaColor = v);
+            ImGui.TextDisabled("What counts as rich, and how much. 0 turns one off.");
+            for (int i = 0; i < RichThings.Count; i++)
+            {
+                var thing = RichThings[i];
+                ImGui.PushID($"rich{i}");
+                string name = thing.Name, words = thing.Words;
+                float worth = thing.Worth;
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 6f);
+                if (ImGui.SliderFloat("##worth", ref worth, 0f, 20f, "%.1f")) { thing.Worth = worth; d = true; }
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 11f);
+                if (ImGui.InputText("##name", ref name, 64)) { thing.Name = name; d = true; }
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 16f);
+                if (ImGui.InputText("##words", ref words, 512)) { thing.Words = words; d = true; }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Words to look for on a map, with commas between them");
+                ImGui.SameLine();
+                if (ImGui.Button("Remove")) { RichThings.RemoveAt(i--); d = true; }
+                ImGui.PopID();
+            }
+            if (ImGui.Button("Add one")) { RichThings.Add(new RichThing { Name = "New", Words = "" }); d = true; }
+            ImGui.SameLine();
+            if (ImGui.Button("Put the list back")) { rich.Things = RichesSettings.Defaults(); d = true; }
+        }
+
+        if (Controls.Category("Labels for maps off the screen"))
+        {
+            d |= Check("Show them above the army panel", () => r.ShowOffScreenBar, v => r.ShowOffScreenBar = v);
+            d |= Controls.SliderFloat("Left or right", () => r.OffScreenBarX, v => r.OffScreenBarX = v, 0f, 1f, null, "%.3f");
+            d |= Controls.SliderFloat("Up or down", () => r.OffScreenBarY, v => r.OffScreenBarY = v, 0f, 1f, null, "%.3f");
         }
 
         var tidy = Settings.Features.Tidy;

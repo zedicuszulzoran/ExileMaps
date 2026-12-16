@@ -473,6 +473,7 @@ public class ExileMapsSettings : ISettings
 
     [JsonIgnore] public FeatureSettings Features => Active.Features;
     [JsonIgnore] public NextMapsSettings NextMaps => Active.NextMaps;
+    [JsonIgnore] public RichesSettings Riches => Active.Riches;
     [JsonIgnore] public ExpeditionSettings Expeditions => Active.Expeditions;
     [JsonIgnore] public ContentDisplaySettings ContentDisplay => Active.ContentDisplay;
     [JsonIgnore] public HotkeySettings Keybinds => Active.Keybinds;

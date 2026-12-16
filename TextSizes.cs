@@ -17,6 +17,7 @@ namespace TextSizing
         public RangeNode<float> AtlasModifiers { get; set; } = new(Default, Min, Max);
         public RangeNode<float> HideoutRewards { get; set; } = new(Default, Min, Max);
         public RangeNode<float> NextMapsRoute { get; set; } = new(Default, Min, Max);
+        public RangeNode<float> RichAreas { get; set; } = new(Default, Min, Max);
         public RangeNode<float> GoBar { get; set; } = new(Default, Min, Max);
         public RangeNode<float> Waypoints { get; set; } = new(Default, Min, Max);
         public RangeNode<float> TourNumbers { get; set; } = new(Default, Min, Max);

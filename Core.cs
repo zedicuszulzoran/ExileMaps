@@ -462,9 +462,14 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         DrawTours();
         if (perf) PerfMonitor.Record("Render.Tours", Stopwatch.GetTimestamp() - t0);
 
+        offScreen.Clear();
+        try { DrawRiches(); }
+        catch (Exception e) { LogError("Error drawing the rich areas: " + e.Message); }
+
         try { DrawNextMaps(); }
         catch (Exception e) { LogError("Error drawing the next maps route: " + e.Message); }
 
+        DrawOffScreenBar();
         DrawCacheProgressBar();
     }
 
