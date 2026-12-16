@@ -126,6 +126,7 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         RegisterHotkeys();
 
         WireProfiles();
+        GameController.PluginBridge.SaveMethod("ExileMaps.GetQuestStopsDone", QuestStopsDone);
 
         UpdateRumorData();
         UpdateRitualModData();
@@ -290,7 +291,8 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
 
         TickCount++;
 
-        if (!AtlasPanel.IsVisible) return;
+        if (!AtlasPanel.IsVisible || UI.AtlasTreePanel?.IsVisible == true) { StopGoing("the Atlas closed"); return; } // the Atlas tree covers the map
+        if (Tidy.Enabled && Tidy.HideOverWindows && WindowOverAtlas()) { StopGoing("a game window opened"); return; }
 
         try {
             var snap = AtlasPanel?.Camera?.Snapshot;
@@ -305,6 +307,9 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
 
         if (atlasCamera is { Busy: true }) return;
         DrawSearch();
+        HighlightGoTarget();
+        try { TickGoing(); DrawGoBar(); }
+        catch (Exception e) { StopGoing(); LogError("Error in the go to map bar: " + e.Message); }
 
         if (buildModeActive) {
             HandleBuildMode();
@@ -457,6 +462,9 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         DrawTours();
         if (perf) PerfMonitor.Record("Render.Tours", Stopwatch.GetTimestamp() - t0);
 
+        try { DrawNextMaps(); }
+        catch (Exception e) { LogError("Error drawing the next maps route: " + e.Message); }
+
         DrawCacheProgressBar();
     }
 
@@ -579,6 +587,7 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         RegisterHotkey(Settings.Keybinds.BuildModeHotkey);
         RegisterHotkey(Settings.Keybinds.AddWaypointHotkey);
         RegisterHotkey(Settings.Keybinds.DeleteWaypointHotkey);
+        RegisterHotkey(Settings.Keybinds.JumpToNextMapHotkey);
     }
 
     private static void RegisterHotkey(HotkeyNodeV2 hotkey)
@@ -632,6 +641,11 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
                 var editNode = GetClosestNodeToCursor();
                 if (editNode != null) { quickEditNode = editNode; quickEditOpen = true; }
             }
+        }
+
+        if (Settings.Keybinds.JumpToNextMapHotkey.PressedOnce())
+        {
+            if (Going) StopGoing("you cancelled it"); else GoTo(nextMaps.Count > 0 ? nextMaps[0].Node : null);
         }
 
         if (Settings.Keybinds.DeleteWaypointHotkey.PressedOnce())
@@ -693,12 +707,15 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         "Art/Textures/Interface/2D/2DArt/UIImages/InGame/AtlasScreen/KeystonesUI/MainBgCollapsed.dds",
     };
 
+    // The game adds its crop after the file name ("AtlasSearchBg.dds|0,0,188,7a|0"), so only the part before it counts
+    private static string TextureOf(ExileCore2.PoEMemory.Element element) => element?.TextureNameRaw?.Split('|')[0];
+
     private void AddExcludeRectsByTexture(ExileCore2.PoEMemory.Element element, int depth, List<RectangleF> target)
     {
         if (element == null || depth > 8 || !element.IsVisibleLocal)
             return;
 
-        string texture = element.TextureNameRaw;
+        string texture = TextureOf(element);
         if (texture != null)
         {
             if (ExcludeTextureSubtrees.Contains(texture))
@@ -760,7 +777,7 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
             foreach (var tooltip in UI.WorldMap.Children) {
                 if (tooltip == null || !tooltip.IsVisibleLocal)
                     continue;
-                if (!IsTooltipTexture(tooltip.TextureNameRaw))
+                if (!IsTooltipTexture(TextureOf(tooltip)))
                     continue;
 
                 RectangleF mapTooltip = tooltip.GetClientRect();
@@ -798,6 +815,21 @@ public partial class ExileMapsCore : BaseSettingsPlugin<ExileMapsSettings>
         if (element == null || !element.IsVisible)
             return;
         cachedExcludeRects.Add(element.GetClientRect());
+    }
+
+    private const float CoversAtlas = 0.45f; // of the screen, both ways
+
+    // A Master's window and similar screens open on top of the Atlas
+    private bool WindowOverAtlas()
+    {
+        try
+        {
+            var screen = GameController.Window.GetWindowRectangleTimeCache;
+            long map = UI.WorldMap.Address;
+            return UI.FullscreenPanels.Concat(UI.LargePanels).Any(p => p is { IsVisible: true } && p.Address != map && p.Address != AtlasPanel.Address
+                && p.GetClientRect() is var r && r.Height > screen.Height * CoversAtlas && r.Width > screen.Width * CoversAtlas);
+        }
+        catch (Exception e) { DebugSwallow("Window over Atlas", e); return false; }
     }
 
     private bool IsOnScreen(Vector2 position)

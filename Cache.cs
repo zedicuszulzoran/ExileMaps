@@ -30,6 +30,26 @@ public partial class ExileMapsCore
         n.IsVisible ? NodeStates.Locked :
         NodeStates.Hidden;
 
+    // Right after the Atlas opens, some maps have no game data yet. Wait and retry, then carry on without them.
+    private const int MaxUnloadedNodeRetries = 10;
+    private const int UnloadedNodeRetryMs = 1000;
+    private int unloadedNodeRetries;
+
+    private static bool IsNodeLoaded(AtlasNodeDescription node) => node?.Element?.Area?.Id != null;
+
+    private static string DescribeUnloaded(AtlasNodeDescription node)
+    {
+        try {
+            var el = node?.Element;
+            if (el == null)
+                return "No element";
+            return $"Element {el.Address:X}, visible {el.IsVisible}, children {el.ChildCount}, coordinate {node.Coordinate}, "
+                 + $"area {(el.Area == null ? "missing" : "ok")}, map {(el.Map == null ? "missing" : "ok")}, entry {(el.AtlasEntry == null ? "missing" : "ok")}";
+        } catch (Exception e) {
+            return "Could not read it: " + e.Message;
+        }
+    }
+
     public void RefreshMapCache(bool clearCache = false)
     {
         cacheRefreshProgress = 0f;
@@ -39,6 +59,7 @@ public partial class ExileMapsCore
                 mapCache.Clear();
             connectionCurves.Clear();
             lastCurveRecordCount = -1;
+            unloadedNodeRetries = 0;
         }
 
         SeedAtlasModCatalogue();
@@ -46,6 +67,28 @@ public partial class ExileMapsCore
         long tSnap = Stopwatch.GetTimestamp();
         List<AtlasNodeDescription> atlasNodes = [.. AtlasPanel.Descriptions];
         lastDescriptionCount = atlasNodes.Count;
+
+        // Stops at the first unloaded map, so the rest aren't read before they are ready
+        int firstUnloaded = atlasNodes.FindIndex(n => !IsNodeLoaded(n));
+        if (firstUnloaded >= 0) {
+            bool giveUpWaiting = ++unloadedNodeRetries > MaxUnloadedNodeRetries;
+            if (unloadedNodeRetries == MaxUnloadedNodeRetries)
+                LogMessage($"ExileMaps: still waiting for map data. {DescribeUnloaded(atlasNodes[firstUnloaded])}");
+
+            // With nothing loaded there is nothing to show, so keep waiting for as long as the Atlas is open
+            if (!giveUpWaiting || !atlasNodes.Any(IsNodeLoaded)) {
+                // Sleeps on the background refresh task: Tick ignores the refresh rate while the cache is empty
+                System.Threading.Thread.Sleep(UnloadedNodeRetryMs);
+                lastRefreshMs = Environment.TickCount64;
+                refreshCache = true;
+                return;
+            }
+
+            int skipped = atlasNodes.RemoveAll(n => !IsNodeLoaded(n));
+            LogMessage($"ExileMaps: {skipped} of {lastDescriptionCount} maps have no data, skipping them");
+        } else if (unloadedNodeRetries > 0)
+            LogMessage($"ExileMaps: all {lastDescriptionCount} maps loaded after {unloadedNodeRetries} retries");
+        unloadedNodeRetries = 0;
 
         var points = AtlasPanel.Points.ToList();
         var forwardPoints = new Dictionary<Vector2i, List<Vector2i>>(points.Count);
@@ -126,6 +169,12 @@ public partial class ExileMapsCore
                 node.RecalculateWeight();
     }
 
+    private static bool ReadIsQuestMap(AtlasPanelNode el)
+    {
+        try { return el.Stats?.TryGetValue(GameStat.MapIsQuestArea, out int value) == true && value != 0; }
+        catch { return false; }
+    }
+
     private int CacheNewMapNode(AtlasNodeDescription node)
     {
         var el = node.Element;
@@ -139,6 +188,7 @@ public partial class ExileMapsCore
             IsVisited = el.IsVisited,
             IsActive = el.IsActive,
             IsCompleted = el.IsCompleted,
+            IsQuestMap = ReadIsQuestMap(el),
             ParentAddress = node.Address,
             Coordinates = node.Coordinate,
             Name = area.Name,
@@ -189,6 +239,7 @@ public partial class ExileMapsCore
         cachedNode.IsVisited = visited;
         cachedNode.IsActive = el.IsActive;
         cachedNode.IsCompleted = completed;
+        cachedNode.IsQuestMap |= ReadIsQuestMap(el);
 
         int kids = (int)el.ChildCount;
         if (kids != cachedNode.ModifierChildCount) {
@@ -762,7 +813,10 @@ public partial class ExileMapsCore
                 ? ContentDisplaySettings.AtlasPointTypes.FirstOrDefault(t => passiveId.Contains(t, StringComparison.OrdinalIgnoreCase))
                 : null;
             toNode.AtlasPointType = (grantsInside || contentType == null) ? null : contentType;
-            toNode.GivesAtlasPoint = (grantsInside || contentType != null) && !completed;
+            // Since 1.0 every Fortress map carries this stat, but only the ones showing an icon give a point
+            bool hasIcon = node.Element?.Content?.Any(c => c != null) ?? false;
+            bool grantsByStat = hasIcon && (node.Element?.Stats?.Any(s => s.Value != 0 && s.Key is (GameStat.MapSpawnAtlasPointDoodadAfterBossKill or GameStat.MapCompletionGrantsAtlasPassivePoints)) ?? false);
+            toNode.GivesAtlasPoint = (grantsInside || contentType != null || grantsByStat) && !completed;
             toNode.HasAtlasQuest = (passiveId?.Contains("AtlasQuest", StringComparison.OrdinalIgnoreCase) ?? false) && !completed;
 
             if (contentType != null && !completed) {

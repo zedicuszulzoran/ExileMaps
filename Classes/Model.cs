@@ -47,6 +47,9 @@ public class Node
     public bool IsVisited;
     [JsonIgnore]
     public bool IsCompleted;
+    /// <summary>The copy that counts for the Fortress quest. Other maps can share its name.</summary>
+    [JsonIgnore]
+    public bool IsQuestMap;
     [JsonIgnore]
     public bool IsAttempted => !IsUnlocked && IsVisited;
     [JsonIgnore]
@@ -360,7 +363,6 @@ public class LabelStyleOverride
     public SpriteIcon MapIcon { get; set; } = SpriteIcon.Circle;
     public bool OverrideMapIconTint { get; set; }
     public Color MapIconTint { get; set; } = Color.FromArgb(255, 255, 255, 255);
-    public float MapIconScale { get; set; } = 1f;
     public Color IconTint { get; set; } = Color.FromArgb(255, 255, 255, 255);
     public float IconSize { get; set; } = 24f;
 
@@ -387,7 +389,6 @@ public class LabelStyleSettings
     public LabelStyleOverride Special { get; set; } = new LabelStyleOverride();
     public Dictionary<string, LabelStyleOverride> Content { get; set; } = new();
     public Dictionary<string, LabelStyleOverride> Maps { get; set; } = new();
-    public Dictionary<string, LabelStyleOverride> Biomes { get; set; } = new();
 
     public LabelStyleSettings Clone()
     {
@@ -399,7 +400,6 @@ public class LabelStyleSettings
         };
         foreach (var kv in Content) c.Content[kv.Key] = kv.Value.Clone();
         foreach (var kv in Maps) c.Maps[kv.Key] = kv.Value.Clone();
-        foreach (var kv in Biomes) c.Biomes[kv.Key] = kv.Value.Clone();
         return c;
     }
 
@@ -581,6 +581,7 @@ public class Profile
     public AtlasOverviewSettings AtlasOverview { get; set; } = new();
     public ExpeditionSettings Expeditions { get; set; } = new();
     public ContentDisplaySettings ContentDisplay { get; set; } = new();
+    public NextMapsSettings NextMaps { get; set; } = new();
 }
 
 public class WeightExport

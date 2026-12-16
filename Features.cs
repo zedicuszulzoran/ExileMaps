@@ -38,7 +38,8 @@ public partial class ExileMapsCore
         return curve[reversed ? hops - 1 - k : k];
     }
 
-    private void DrawPath(IReadOnlyList<Node> path, Color color)
+    // solidWidth draws one unbroken line of that width instead of the waypoint style
+    private void DrawPath(IReadOnlyList<Node> path, Color color, float? solidWidth = null)
     {
         if (path == null || path.Count <= 1)
             return;
@@ -46,8 +47,8 @@ public partial class ExileMapsCore
         var g = Settings.Graphics;
         float dashLen = g.WaypointDashLength;
         float period = dashLen + g.WaypointDashGap;
-        bool dashed = dashLen > 0f && period > 0f;
-        float width = g.WaypointLineWidth;
+        bool dashed = solidWidth == null && dashLen > 0f && period > 0f;
+        float width = solidWidth ?? g.WaypointLineWidth;
         Color outline = Color.FromArgb(color.A, color.R / 4, color.G / 4, color.B / 4);
 
         float arc = 0f;
@@ -470,7 +471,8 @@ public partial class ExileMapsCore
             ? $"{waypoint.Name} ({waypoint.StepCount} steps)"
             : waypoint.Name;
 
-        DrawCenteredTextWithBackground(displayText, waypointTextPosition, OverlayText, OverlayBg, true, 10, 4);
+        using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints))
+            DrawCenteredTextWithBackground(displayText, waypointTextPosition, OverlayText, OverlayBg, true, 10, 4);
 
         iconPosition -= new Vector2(waypointSize.X / 2, 0);
         RectangleF iconSize = new RectangleF(iconPosition.X, iconPosition.Y, waypointSize.X, waypointSize.Y);
@@ -621,7 +623,8 @@ public partial class ExileMapsCore
         UpdateWaypointPaths();
     }
 
-    private void DrawWaypointArrow(Waypoint waypoint, Node node) {
+    // beside: called with the label's centre and width, to put something next to it
+    private void DrawWaypointArrow(Waypoint waypoint, Node node, Action<Vector2, float> beside = null) {
         if (!Settings.Waypoints.ShowWaypointArrows || node?.MapNode?.Element == null)
             return;
 
@@ -648,12 +651,18 @@ public partial class ExileMapsCore
         textPosition = Vector2.Lerp(textPosition, screenCenter, 0.10f);
         if (Settings.Waypoints.InverWaypointArrowsColors)
         {
+            using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints))
             DrawCenteredTextWithBackground($"{waypoint.Name} ({waypoint.StepCount:0})", textPosition,  OverlayBg, color, true, 10, 4);
         }
         else
         {
+            using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints))
             DrawCenteredTextWithBackground($"{waypoint.Name} ({waypoint.StepCount:0})", textPosition, color, OverlayBg, true, 10, 4);
         }
+        if (beside == null) return;
+        float labelWidth;
+        using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.Waypoints)) labelWidth = Graphics.MeasureText($"{waypoint.Name} ({waypoint.StepCount:0})").X;
+        beside(textPosition, labelWidth);
     }
 
     private bool buildModeActive = false;
@@ -887,6 +896,7 @@ public partial class ExileMapsCore
                         DrawNodeSprite(new Vector2(center.X, topY), size, size, SpriteIcon.Target, t.Color, allowFlatten: false);
                     }
 
+                    using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.TourNumbers))
                     DrawCenteredTextWithBackground((i + 1).ToString(), center,
                         OverlayText, OverlayBg, true, 8, 4);
                 }
@@ -962,7 +972,8 @@ public partial class ExileMapsCore
             string text = $"BUILD MODE  -  {tourName}    L-click add  |  R-click remove  |  {exitKey} exit";
             Color accent = active != null ? active.Color : Color.FromArgb(255, 80, 230, 120);
 
-            var size = ImGui.CalcTextSize(text);
+            using var _textSize = TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.BuildMode);
+            var size = Graphics.MeasureText(text);
             const float padX = 12f, padY = 6f;
             Vector2 boxSize = new(size.X + padX * 2f, size.Y + padY * 2f);
             var r = cachedScreenRect;
@@ -1641,6 +1652,7 @@ public partial class ExileMapsCore
 
     private (float boxW, float boxH, float lineH) MeasurePanel(List<(string text, System.Drawing.Color color)> lines, float pad)
     {
+        using var _textSize = TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.ExpeditionPanels);
         float lineH = 0f, maxW = 0f;
         foreach (var (text, _) in lines)
         {
@@ -1661,6 +1673,7 @@ public partial class ExileMapsCore
 
     private void DrawExpeditions()
     {
+        using var _textSize = TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.ExpeditionPanels);
         if (frameExpeditionIcons.Count == 0 && frameExpeditionPanels.Count == 0) return;
         try
         {

@@ -69,8 +69,14 @@ public partial class ExileMapsCore
         }
     }
 
+    /// <summary>Maps that still get drawn in full when the Atlas is tidied: ones you can run, the route, and anything with a reason to go there.</summary>
+    private bool MattersNow(Node n) => n.IsUnlocked || n.IsSpecial || routeNodes.Contains(n) || searchHighlight.Contains(n.Coordinates) || HasWaypoint(n);
+
+    private TidySettings Tidy => Settings.Features.Tidy;
+
     private void DrawNodeLabels(Node cachedNode, RectangleF nodeCurrentPosition)
     {
+        if (Tidy.Enabled && !Tidy.NameLockedMaps && !MattersNow(cachedNode)) return;
         try {
             using (Graphics.SetTextScale(1.0f)) {
                 DrawMapName(cachedNode, nodeCurrentPosition);
@@ -136,6 +142,8 @@ public partial class ExileMapsCore
             if (!mapCache.TryGetValue(coordinates, out Node destinationNode))
                 continue;
             if (!srcEnabled && !g.DrawLines.HasFlag(StateOf(destinationNode)))
+                continue;
+            if (Tidy.Enabled && !Tidy.LineLockedMaps && !cachedNode.IsUnlocked && !destinationNode.IsUnlocked && !(cachedNode.IsDone && destinationNode.IsDone))
                 continue;
             if (DrawnFromOtherEnd(cachedNode.Coordinates, coordinates))
                 continue;
@@ -262,35 +270,29 @@ public partial class ExileMapsCore
         return id != null && Settings.Labels.Maps.TryGetValue(id, out var ov) && ov.Enabled ? ov : null;
     }
 
-    private LabelStyleOverride BiomeOverride(Node n)
-    {
-        var overrides = Settings.Labels.Biomes;
-        if (n == null || overrides.Count == 0)
-            return null;
-        foreach (var id in n.Biomes.Keys)
-            if (overrides.TryGetValue(id, out var ov) && ov.Enabled)
-                return ov;
-        return null;
-    }
-
     private void DrawMapNode(Node cachedNode, RectangleF nodeCurrentPosition)
     {
         if (cachedNode.IsDone || !MapTune(cachedNode).Highlight)
             return;
 
-        if (Settings.Graphics.ShowSpecialMapIndicator && cachedNode.IsSpecial)
+        if (Tidy.Enabled && !Tidy.ColourLockedMaps && !MattersNow(cachedNode)) return;
+
+        bool reachable = ShowBlueReachable(cachedNode);
+        if (Settings.Graphics.ShowSpecialMapIndicator && cachedNode.IsSpecial) {
+            if (reachable)
+                Graphics.DrawCircle(nodeCurrentPosition.Center, nodeCurrentPosition.Width * 0.45f, Settings.NextMaps.ReachableColor, 4f, 32);
             return;
+        }
 
         var radius = (nodeCurrentPosition.Right - nodeCurrentPosition.Left) / 4 * Settings.Graphics.NodeRadius;
-        var scaleOv = ResolveMapIconScale(cachedNode);
-        if (scaleOv != null)
-            radius *= scaleOv.MapIconScale;
         var weight = cachedNode.Weight;
         Color color = NodeFillColor(cachedNode);
 
         var tintOv = ResolveMapIconTint(cachedNode);
         if (tintOv != null)
             color = tintOv.MapIconTint;
+        if (reachable)
+            color = Settings.NextMaps.ReachableColor;
 
         if (Settings.Graphics.UseNodeIcons) {
             DrawNodeSprite(nodeCurrentPosition.Center, radius * 2f, radius * 2f,
@@ -456,12 +458,13 @@ public partial class ExileMapsCore
         Color wc = ColorUtils.WithAlphaOf(ramp, OverlayText);
 
         float zoom = LabelZoom(cachedNode);
-        float offsetX = Settings.Graphics.DrawNames.HasFlag(StateOf(cachedNode)) ? (MeasureCached(MapLabelText(cachedNode), zoom).X / 2) + 20 : 40;
+        float offsetX = Settings.Graphics.DrawNames.HasFlag(StateOf(cachedNode)) ? (MeasureCached(MapLabelText(cachedNode), zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.MapNames)).X / 2) + 20 : 40;
         var text = cachedNode.WeightText;
-        float textHalf = MeasureCached(text, zoom).X / 2f;
+        float weightTextScale = zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.Weights);
+        float textHalf = MeasureCached(text, weightTextScale).X / 2f;
         Vector2 pos = new(nodeCurrentPosition.Center.X + offsetX + MapNameOffsetX,
                           nodeCurrentPosition.Center.Y + Settings.Graphics.MapNameOffsetY);
-        using var weightScale = Graphics.SetTextScale(zoom);
+        using var weightScale = Graphics.SetTextScale(weightTextScale);
         DrawCenteredTextWithBackground(text, new Vector2(pos.X + textHalf, pos.Y),
             wc, OverlayBg, true, 8, 3);
     }
@@ -483,8 +486,6 @@ public partial class ExileMapsCore
         var s = _scratchLabelStyle;
         s.CopyFrom(Settings.Labels.Base);
 
-        BiomeOverride(node)?.ApplyTo(s);
-
         MapOverride(node)?.ApplyTo(s);
 
         HighestWeightContentOverride(node)?.ApplyTo(s);
@@ -496,7 +497,7 @@ public partial class ExileMapsCore
             Settings.Labels.Special.ApplyTo(s);
 
         ApplyWeightTints(s, node);
-        s.Text.Scale *= LabelZoom(node);
+        s.Text.Scale *= LabelZoom(node) * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.MapNames);
         return s;
     }
 
@@ -532,9 +533,6 @@ public partial class ExileMapsCore
         var map = MapOverride(node);
         if (map != null && map.IconEnabled)
             return map;
-        var biome = BiomeOverride(node);
-        if (biome != null && biome.IconEnabled)
-            return biome;
         return null;
     }
 
@@ -550,9 +548,6 @@ public partial class ExileMapsCore
         var map = MapOverride(node);
         if (map != null && map.MapIcon != SpriteIcon.Circle)
             return map;
-        var biome = BiomeOverride(node);
-        if (biome != null && biome.MapIcon != SpriteIcon.Circle)
-            return biome;
         return null;
     }
 
@@ -568,29 +563,6 @@ public partial class ExileMapsCore
         var map = MapOverride(node);
         if (map != null && map.OverrideMapIconTint)
             return map;
-        var biome = BiomeOverride(node);
-        if (biome != null && biome.OverrideMapIconTint)
-            return biome;
-        return null;
-    }
-
-    private static bool HasMapIconScale(LabelStyleOverride ov) => MathF.Abs(ov.MapIconScale - 1f) > 0.001f;
-
-    private LabelStyleOverride ResolveMapIconScale(Node node)
-    {
-        if (node.IsSpecial && HasMapIconScale(Settings.Labels.Special))
-            return Settings.Labels.Special;
-        if (node.IsFavorited && !node.IsDone && HasMapIconScale(Settings.Labels.Favorite))
-            return Settings.Labels.Favorite;
-        var content = HighestWeightContentOverride(node);
-        if (content != null && HasMapIconScale(content))
-            return content;
-        var map = MapOverride(node);
-        if (map != null && HasMapIconScale(map))
-            return map;
-        var biome = BiomeOverride(node);
-        if (biome != null && HasMapIconScale(biome))
-            return biome;
         return null;
     }
 
@@ -809,7 +781,7 @@ public partial class ExileMapsCore
                 return;
 
             float zoom = NodeZoom(cachedNode, nodeCurrentPosition);
-            float scale = Settings.Graphics.AtlasModifierScale * zoom;
+            float scale = Settings.Graphics.AtlasModifierScale * zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.AtlasModifiers);
             if (scale <= 0.01f)
                 return;
 
@@ -846,7 +818,7 @@ public partial class ExileMapsCore
                 return;
 
             float zoom = NodeZoom(cachedNode, nodeCurrentPosition);
-            float scale = Settings.Graphics.HideoutRewardScale * zoom;
+            float scale = Settings.Graphics.HideoutRewardScale * zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.HideoutRewards);
             if (scale <= 0.01f)
                 return;
 
@@ -893,7 +865,7 @@ public partial class ExileMapsCore
     private void DrawBiomeIcon(Node cachedNode, RectangleF nodeCurrentPosition)
     {
         try {
-            if (!Settings.Graphics.ShowBiomeIcon || loadedBiomeIcons.Count == 0)
+            if ((Tidy.Enabled && !Tidy.BiomeIcons) || !Settings.Graphics.ShowBiomeIcon || loadedBiomeIcons.Count == 0)
                 return;
             if (cachedNode.IsDone && !cachedNode.IsAttempted)
                 return;
@@ -952,9 +924,9 @@ public partial class ExileMapsCore
         if (ShowsWeightValue(node)) {
             float zoom = LabelZoom(node);
             float offsetX = Settings.Graphics.DrawNames.HasFlag(StateOf(node))
-                ? MeasureCached(MapLabelText(node), zoom).X / 2f + 20f : 40f;
+                ? MeasureCached(MapLabelText(node), zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.MapNames)).X / 2f + 20f : 40f;
             float weightRight = nodePos.Center.X + MapNameOffsetX + offsetX
-                              + MeasureCached(node.WeightText, zoom).X + 8f;
+                              + MeasureCached(node.WeightText, zoom * TextSizing.TextSize.Scale(Settings.Graphics.TextSizes.Weights)).X + 8f;
             if (weightRight > edge)
                 edge = weightRight;
         }
@@ -1024,7 +996,7 @@ public partial class ExileMapsCore
                 return;
 
             Vector2 pos = cursor + new Vector2(16, 16);
-            using (Graphics.SetTextScale(1.0f)) {
+            using (TextSizing.TextSize.Use(Graphics, Settings.Graphics.TextSizes.IconTooltips)) {
                 DrawCenteredTextWithBorder(title, pos + new Vector2(Graphics.MeasureText(title).X / 2f, 0),
                     Color.White, IconTooltipBg, IconTooltipBorder, 10, 6);
             }

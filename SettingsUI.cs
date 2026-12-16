@@ -251,6 +251,25 @@ public partial class ExileMapsCore
             Controls.Tip("Zoom level shrinking begins. Lower stays full size longer.");
         }
 
+        if (Controls.Category("Text Sizes"))
+        {
+            void Size(string label, ExileCore2.Shared.Nodes.RangeNode<float> node) =>
+                d |= Controls.SliderFloat(label, () => node.Value, v => node.Value = v, node.Min, node.Max);
+
+            Size("Map names", g.TextSizes.MapNames);
+            Size("Weights", g.TextSizes.Weights);
+            Size("Atlas modifiers", g.TextSizes.AtlasModifiers);
+            Size("Hideout rewards", g.TextSizes.HideoutRewards);
+            Size("Next maps route", g.TextSizes.NextMapsRoute);
+            Size("Go to map bar", g.TextSizes.GoBar);
+            Size("Waypoints", g.TextSizes.Waypoints);
+            Size("Tour numbers", g.TextSizes.TourNumbers);
+            Size("Expedition panels", g.TextSizes.ExpeditionPanels);
+            Size("Icon tooltips", g.TextSizes.IconTooltips);
+            Size("Build mode", g.TextSizes.BuildMode);
+            Size("Panel window", g.TextSizes.PanelWindow);
+        }
+
         if (Controls.Category("Map Labels"))
         {
             var labelTogs = new List<Controls.ToggleItem> {
@@ -407,9 +426,7 @@ public partial class ExileMapsCore
 
     #region Styles
 
-    private enum LabelRowKind { Fixed, Content, Map, Biome }
-
-    private sealed record LabelRow(string Key, string Name, LabelStyleOverride Ov, LabelRowKind Kind = LabelRowKind.Fixed);
+    private sealed record LabelRow(string Key, string Name, LabelStyleOverride Ov, bool IsMap = false);
 
     private readonly List<LabelRow> labelRows = [];
 
@@ -437,11 +454,9 @@ public partial class ExileMapsCore
         labelRows.Add(new LabelRow("__favorite", "Favorite Maps", L.Favorite));
         labelRows.Add(new LabelRow("__special", "Special Maps", L.Special));
         foreach (var kv in L.Content.OrderBy(kv => ContentOverrideName(kv.Key)))
-            labelRows.Add(new LabelRow(kv.Key, ContentOverrideName(kv.Key), kv.Value, LabelRowKind.Content));
+            labelRows.Add(new LabelRow(kv.Key, ContentOverrideName(kv.Key), kv.Value));
         foreach (var kv in L.Maps.OrderBy(kv => MapOverrideName(kv.Key)))
-            labelRows.Add(new LabelRow(kv.Key, MapOverrideName(kv.Key), kv.Value, LabelRowKind.Map));
-        foreach (var kv in L.Biomes.OrderBy(kv => BiomeOverrideName(kv.Key)))
-            labelRows.Add(new LabelRow(kv.Key, BiomeOverrideName(kv.Key), kv.Value, LabelRowKind.Biome));
+            labelRows.Add(new LabelRow(kv.Key, MapOverrideName(kv.Key), kv.Value, true));
 
         if (!GameDataPending())
         {
@@ -467,22 +482,10 @@ public partial class ExileMapsCore
                 L.Maps[addedMap] = new LabelStyleOverride();
                 d = true;
             }
-
-            ImGui.SameLine();
-            if (Combo.SearchCombo("add_biome_ov", "Add biome override...",
-                    Settings.GameData.Biomes.Keys
-                        .Where(k => !L.Biomes.ContainsKey(k))
-                        .OrderBy(BiomeOverrideName)
-                        .Select(k => (k, BiomeOverrideName(k))),
-                    ref biomeOverrideAddFilter, out string addedBiome))
-            {
-                L.Biomes[addedBiome] = new LabelStyleOverride();
-                d = true;
-            }
         }
 
         string removeKey = null;
-        LabelRowKind removeKind = LabelRowKind.Fixed;
+        bool removeIsMap = false;
 
         var cols = new[] {
             new TableColumn<LabelRow> {
@@ -502,9 +505,8 @@ public partial class ExileMapsCore
                 Draw = (r, _) => {
                     if (r.Ov != null) {
                         d |= DrawIconPickTinted("mi", null, () => r.Ov.MapIcon, v => r.Ov.MapIcon = v,
-                            () => r.Ov.MapIconTint, v => r.Ov.MapIconTint = v, r.Ov.OverrideMapIconTint,
-                            () => r.Ov.MapIconScale, v => r.Ov.MapIconScale = v);
-                        Controls.Tip("Node sprite for this layer. Circle means unset, scale 1x means unset.");
+                            () => r.Ov.MapIconTint, v => r.Ov.MapIconTint = v, r.Ov.OverrideMapIconTint);
+                        Controls.Tip("Node sprite for this layer. Circle means unset.");
                         ImGui.SameLine();
                         d |= Check("##mitint", () => r.Ov.OverrideMapIconTint, v => r.Ov.OverrideMapIconTint = v);
                         Controls.Tip("Tint the sprite with this colour, not the node colour.");
@@ -529,7 +531,7 @@ public partial class ExileMapsCore
                             ? "Draw a star beside favorited maps that haven't been run yet."
                             : isSpecial
                                 ? "Draw the marker above special map nodes."
-                                : "Draw a sprite beside the label. One winner: Content beats Map beats Biome.",
+                                : "Draw a sprite beside the label. One winner: Content beats Map.",
                         enableGet: isSpecial ? () => Settings.Graphics.ShowSpecialMapIndicator : null,
                         enableSet: isSpecial ? v => Settings.Graphics.ShowSpecialMapIndicator = v : null);
                 },
@@ -541,7 +543,7 @@ public partial class ExileMapsCore
                     ImGui.AlignTextToFramePadding();
                     ImGui.TextDisabled("x");
                     Controls.Tip("Remove this override.");
-                    if (ImGui.IsItemClicked()) { removeKey = r.Key; removeKind = r.Kind; }
+                    if (ImGui.IsItemClicked()) { removeKey = r.Key; removeIsMap = r.IsMap; }
                 },
             },
         };
@@ -550,11 +552,7 @@ public partial class ExileMapsCore
         SortableTable.Draw("label_styles", labelRows, cols, ref noFilter);
 
         if (removeKey != null) {
-            switch (removeKind) {
-                case LabelRowKind.Map: L.Maps.Remove(removeKey); break;
-                case LabelRowKind.Biome: L.Biomes.Remove(removeKey); break;
-                default: L.Content.Remove(removeKey); break;
-            }
+            if (removeIsMap) L.Maps.Remove(removeKey); else L.Content.Remove(removeKey);
             d = true;
         }
         return d;
@@ -562,7 +560,6 @@ public partial class ExileMapsCore
 
     private string contentOverrideAddFilter = "";
     private string mapOverrideAddFilter = "";
-    private string biomeOverrideAddFilter = "";
 
     private readonly TextStyle _labelSwatchScratch = new();
 
@@ -571,9 +568,6 @@ public partial class ExileMapsCore
 
     private string MapOverrideName(string key) =>
         Settings.GameData.Maps.TryGetValue(key, out var i) ? i.Name : key;
-
-    private string BiomeOverrideName(string key) =>
-        SplitPascalCase(Settings.GameData.Biomes.TryGetValue(key, out var i) && !string.IsNullOrEmpty(i.Name) ? i.Name : key);
 
     private bool DrawOverrideIconCell(LabelStyleOverride o, bool showPlacement, string tip,
         Func<bool> enableGet = null, Action<bool> enableSet = null)
@@ -887,22 +881,13 @@ public partial class ExileMapsCore
 
     private bool DrawIconPickTinted(string id, string label,
         Func<SpriteIcon> getIcon, Action<SpriteIcon> setIcon,
-        Func<SColor> getTint, Action<SColor> setTint, bool tintEnabled = true,
-        Func<float> getScale = null, Action<float> setScale = null)
+        Func<SColor> getTint, Action<SColor> setTint, bool tintEnabled = true)
     {
         int index = (int)getIcon();
         var tint = getTint();
         string sheet = iconPickerSheet;
 
-        bool changed;
-        if (getScale != null && setScale != null) {
-            float scale = getScale();
-            changed = Controls.IconPicker(id, iconSheets, ref sheet, ref index, ref tint, ref scale,
-                0.25f, 3f, tintEnabled);
-            if (changed) setScale(scale);
-        } else {
-            changed = Controls.IconPicker(id, iconSheets, ref sheet, ref index, ref tint, tintEnabled);
-        }
+        bool changed = Controls.IconPicker(id, iconSheets, ref sheet, ref index, ref tint, tintEnabled);
         iconPickerSheet = sheet;
         if (changed) { setIcon((SpriteIcon)index); setTint(tint); }
 
@@ -1039,6 +1024,38 @@ public partial class ExileMapsCore
         var g = Settings.Graphics;
         var w = Settings.Waypoints;
         var t = Settings.Tours;
+        var r = Settings.NextMaps;
+
+        if (Controls.Category("Next maps route"))
+        {
+            d |= Check("Show the next maps to run", () => r.ShowRoute, v => r.ShowRoute = v);
+            d |= Check("Show the go to map bar beside the Atlas search", () => r.ShowGoBar, v => r.ShowGoBar = v);
+            d |= Check("Quest first: shortest way to the next quest stop", () => r.QuestFirst, v => r.QuestFirst = v);
+            d |= Check("Show only the quest route while quest stops are left", () => r.OnlyQuestWhileQuesting, v => r.OnlyQuestWhileQuesting = v);
+            d |= Check("Follow the quest log on the Atlas screen", () => r.FollowQuestLog, v => r.FollowQuestLog = v);
+            d |= Controls.SliderFloat("Worth of a quest stop", () => r.ObjectiveValue, v => r.ObjectiveValue = v, 0f, 20f, null, "%.1f");
+            d |= Controls.SliderFloat("Worth of an Atlas point map", () => r.AtlasPointValue, v => r.AtlasPointValue = v, 0f, 20f, null, "%.1f");
+            d |= Controls.SliderFloat("Worth of a Precursor Tower", () => r.TowerValue, v => r.TowerValue = v, 0f, 20f, null, "%.1f");
+            d |= Controls.SliderFloat("Worth of a mechanic ticked in EndgameHelper", () => r.MechanicValue, v => r.MechanicValue = v, 0f, 20f, null, "%.1f");
+            d |= Controls.SliderInt("Maps to show", () => r.Steps, v => r.Steps = v, 1, 20);
+            d |= Controls.SliderFloat("Prefer faster maps", () => r.SpeedImportance, v => r.SpeedImportance = v, 0f, 2f, null, "%.1f");
+            Controls.Tip("Uses your own map times from MapTracker. 0 ignores speed, 2 avoids slow maps strongly.");
+            d |= Controls.SliderFloat("Route Line Width", () => r.LineWidth, v => r.LineWidth = v, 1f, 24f);
+            d |= Controls.SliderFloat("Route Circle Size", () => r.CircleSize, v => r.CircleSize = v, 0.5f, 3f);
+            d |= Check("Colour maps I can run now blue", () => r.BlueReachable, v => r.BlueReachable = v);
+        }
+
+        var tidy = Settings.Features.Tidy;
+        if (Controls.Category("Tidy Atlas"))
+        {
+            d |= Check("Tidy the Atlas", () => tidy.Enabled, v => tidy.Enabled = v);
+            Controls.Tip("Full detail only for maps you can run, your route, special maps, waypoints and search results. The ticks below bring parts back for every map.");
+            d |= Check("Names on locked maps", () => tidy.NameLockedMaps, v => tidy.NameLockedMaps = v);
+            d |= Check("Circles on locked maps", () => tidy.ColourLockedMaps, v => tidy.ColourLockedMaps = v);
+            d |= Check("Red lines between locked maps", () => tidy.LineLockedMaps, v => tidy.LineLockedMaps = v);
+            d |= Check("Biome icons", () => tidy.BiomeIcons, v => tidy.BiomeIcons = v);
+            d |= Check("Hide everything while a large game window covers the Atlas", () => tidy.HideOverWindows, v => tidy.HideOverWindows = v);
+        }
 
         if (Controls.Category("Waypoints"))
         {
@@ -1158,6 +1175,7 @@ public partial class ExileMapsCore
             d |= DrawHotkey("Add Waypoint", k.AddWaypointHotkey);
             Controls.Tip("Default: Insert");
             d |= DrawHotkey("Remove Waypoint", k.DeleteWaypointHotkey);
+            d |= DrawHotkey("Go to the next map (or stop)", k.JumpToNextMapHotkey);
             Controls.Tip("Default: Delete");
         }
         return d;

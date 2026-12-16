@@ -1,0 +1,6 @@
+{
+  "Fast": 0.8,
+  "Slow": 1.3,
+  "FastMaps": [ "Burial Bog", "Steppe", "Sandspit", "Oasis", "Savannah", "Wetlands", "Willow", "Steaming Springs", "Rustbowl", "Creek", "Blooming Field" ],
+  "SlowMaps": [ "Lofty Summit", "Vaal Factory", "The Assembly", "Channel", "Mineshaft", "Forge", "Mire", "Sun Temple", "Vaal City", "Vaal Foundry", "Abyss", "Augury", "Crypt", "Deserted", "Gothic City", "Necropolis", "Penitentiary", "Seepage", "Woodland" ]
+}

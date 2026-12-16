@@ -472,6 +472,7 @@ public class ExileMapsSettings : ISettings
     public ExileImGui2.Profiles<Profile> Profiles { get; set; } = new();
 
     [JsonIgnore] public FeatureSettings Features => Active.Features;
+    [JsonIgnore] public NextMapsSettings NextMaps => Active.NextMaps;
     [JsonIgnore] public ExpeditionSettings Expeditions => Active.Expeditions;
     [JsonIgnore] public ContentDisplaySettings ContentDisplay => Active.ContentDisplay;
     [JsonIgnore] public HotkeySettings Keybinds => Active.Keybinds;
@@ -531,8 +532,21 @@ public class HackSettings
 
 #region Feature + Hotkey Settings
 
+/// <summary>Keeps the Atlas readable: one name per map, and only for maps that matter right now.</summary>
+public class TidySettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool NameLockedMaps { get; set; } = false;
+    public bool LineLockedMaps { get; set; } = false;
+    public bool ColourLockedMaps { get; set; } = false;
+    public bool BiomeIcons { get; set; } = false;
+    public bool HideOverWindows { get; set; } = false;
+}
+
 public class FeatureSettings
 {
+    public TidySettings Tidy { get; set; } = new();
+
     public bool EnableDrawing = true;
 
     public bool DebugMode = false;
@@ -581,6 +595,7 @@ public class HotkeySettings
     public HotkeyNodeV2 AddWaypointHotkey { get; set; } = new HotkeyNodeV2(Keys.Insert);
 
     public HotkeyNodeV2 DeleteWaypointHotkey { get; set; } = new HotkeyNodeV2(Keys.Delete);
+    public HotkeyNodeV2 JumpToNextMapHotkey { get; set; } = new HotkeyNodeV2(Keys.F6);
 }
 
 [Flags]
@@ -613,6 +628,7 @@ public class GraphicSettings
     public bool ContentIconsSkipGameDrawn = true;
 
     public float IconSize { get; set; } = 28f;
+    public TextSizing.TextSizeSettings TextSizes { get; set; } = new();
 
     public bool ShowContentRow = true;
 
@@ -899,7 +915,6 @@ public static class GraphicsPresets
     {
         foreach (var ov in labels.Content.Values) ov.Enabled = on;
         foreach (var ov in labels.Maps.Values) ov.Enabled = on;
-        foreach (var ov in labels.Biomes.Values) ov.Enabled = on;
     }
 
     private static void SetAtlasPointIcons(ContentDisplaySettings c, bool on)
@@ -926,7 +941,6 @@ public static class GraphicsPresets
         AlphaIcons(p.Labels.Special);
         foreach (var ov in p.Labels.Content.Values) AlphaIcons(ov);
         foreach (var ov in p.Labels.Maps.Values) AlphaIcons(ov);
-        foreach (var ov in p.Labels.Biomes.Values) AlphaIcons(ov);
     }
 
     private static void AlphaIcons(LabelStyleOverride ov)

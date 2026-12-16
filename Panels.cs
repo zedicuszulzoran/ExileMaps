@@ -20,6 +20,7 @@ public partial class ExileMapsCore
 
     private void DrawGroupedPanel()
     {
+        using var _textSize = TextSizing.TextSize.Window(Settings.Graphics.TextSizes.PanelWindow);
         if (navItems == null) return;
 
         try {
@@ -64,7 +65,7 @@ public partial class ExileMapsCore
             var kids = UI?.WorldMap?.Children;
             if (kids == null) return null;
             foreach (var c in kids)
-                if (c.TextureNameRaw?.EndsWith(SearchBoxTexture, StringComparison.OrdinalIgnoreCase) == true) {
+                if (TextureOf(c)?.EndsWith(SearchBoxTexture, StringComparison.OrdinalIgnoreCase) == true) {
                     cachedSearchBox = c;
                     break;
                 }
@@ -84,9 +85,7 @@ public partial class ExileMapsCore
             var pos = Settings.Features.AtlasButtonPos;
 
             if (pos == Vector2.Zero) {
-                var box = AtlasSearchBox();
-                if (box == null) return;
-                var r = box.GetClientRect();
+                var r = SearchBoxRect();
                 pos = new Vector2(r.Left - size.X - 8f, r.Top + (r.Height - size.Y) / 2f);
             }
 
@@ -193,9 +192,8 @@ public partial class ExileMapsCore
                         () => ov.IconTint, v => ov.IconTint = v, ov.IconEnabled);
 
                     DrawIconPickTinted("qe_mapicon", "Map Icon", () => ov.MapIcon, v => ov.MapIcon = v,
-                        () => ov.MapIconTint, v => ov.MapIconTint = v, ov.OverrideMapIconTint,
-                        () => ov.MapIconScale, v => ov.MapIconScale = v);
-                    Controls.Tip("Node sprite for this map. Circle means unset, scale 1x means unset.");
+                        () => ov.MapIconTint, v => ov.MapIconTint = v, ov.OverrideMapIconTint);
+                    Controls.Tip("Node sprite for this map. Circle means unset.");
                     ImGui.SameLine();
                     bool tintOn = ov.OverrideMapIconTint;
                     if (ImGui.Checkbox("Tint##qe_maptint", ref tintOn)) ov.OverrideMapIconTint = tintOn;

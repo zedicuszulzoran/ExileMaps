@@ -143,9 +143,9 @@ public partial class ExileMapsCore
         }
     }
 
-    public override void OnClose() => ShutdownHacks();
+    public override void OnClose() { StopGoing(); ShutdownHacks(); }
 
-    public override void OnPluginDestroyForHotReload() => ShutdownHacks();
+    public override void OnPluginDestroyForHotReload() { StopGoing(); ShutdownHacks(); }
 
     public override void Dispose()
     {
